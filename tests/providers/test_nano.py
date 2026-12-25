@@ -210,6 +210,43 @@ class TestNanoPaymentStatus:
     def test_nothing_received(self, provider, raw):
         assert self.status(provider, raw, FakeRpc()) == "pending"
 
+    def test_unopened_seller_account_is_pending(self, provider, raw):
+        # Before its first payment the seller account is not open: receivable
+        # answers "blocks": "" and account_history answers an error.
+        rpc = FakeRpc()
+
+        def unopened(payload):
+            if payload["action"] == "account_history":
+                rpc.calls.append(payload)
+                raise RuntimeError("Nano RPC error: Account not found")
+            return rpc(payload)
+
+        assert self.status(provider, raw, unopened) == "pending"
+        assert [c["action"] for c in rpc.calls] == ["receivable", "account_history"]
+
+    def test_first_payment_to_unopened_account_is_paid(self, provider, raw):
+        # The first send to a never-opened account is only receivable.
+        rpc = FakeRpc(
+            receivable={SEND_HASH: {"amount": str(raw), "source": BUYER}},
+            blocks_info={SEND_HASH: send_block(raw)},
+        )
+
+        def unopened(payload):
+            if payload["action"] == "account_history":
+                raise RuntimeError("Nano RPC error: Account not found")
+            return rpc(payload)
+
+        assert self.status(provider, raw, unopened) == "paid"
+
+    def test_other_history_error_still_raises(self, provider, raw):
+        def failing(payload):
+            if payload["action"] == "account_history":
+                raise RuntimeError("Nano RPC error: Bad account number")
+            return FakeRpc()(payload)
+
+        with pytest.raises(RuntimeError, match="Bad account number"):
+            self.status(provider, raw, failing)
+
     def test_bad_payment_id(self, provider):
         with pytest.raises(ValueError):
             provider.get_payment_status("pi_123")

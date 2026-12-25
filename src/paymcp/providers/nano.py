@@ -252,11 +252,19 @@ class NanoProvider(BasePaymentProvider):
                     return "paid"
 
         # 2) Sends already pocketed: confirmed receive blocks on our own chain.
-        history = self._rpc({
-            "action": "account_history",
-            "account": self.address,
-            "count": str(self.history_count),
-        })
+        try:
+            history = self._rpc({
+                "action": "account_history",
+                "account": self.address,
+                "count": str(self.history_count),
+            })
+        except RuntimeError as e:
+            # A seller account that has never received anything is not open
+            # yet: the node answers "Account not found" for its history. That
+            # is an empty history (still pending), not a failed check.
+            if "Account not found" not in str(e):
+                raise
+            history = {}
         if _same_account(history.get("account"), self.public_key):
             for entry in history.get("history") or []:
                 if (
