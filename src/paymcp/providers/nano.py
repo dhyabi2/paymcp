@@ -16,7 +16,7 @@ import requests
 
 from .base import BasePaymentProvider
 
-DEFAULT_RPC_URL = "https://rpc.nano.to"
+DEFAULT_RPC_URL = "https://rainstorm.city/api"
 
 # 1 XNO = 10^30 raw
 RAW_PER_XNO = 10 ** 30
